@@ -52,6 +52,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAu
   private var task: SFSpeechRecognitionTask?
   private var recording: Recording?
   private var silence: Task<Void, Never>?
+  private var watchdog: Task<Void, Never>?
   private var relay: RelayClient?
 
   override init() {
@@ -72,14 +73,34 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAu
       error = "On-device English speech recognition is unavailable on this phone"
       return
     }
+    listening = true
+    resume()
+    guard listening else { return }  // resume() failed and stopped
+    // Listening only restarts when a reply finishes playing. An interrupted reply, or an engine that iOS stopped on
+    // a route change (glasses connecting as a headset), never says so and left the tutor deaf; this brings it back.
+    watchdog = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(3))
+        guard let self, self.listening, !self.synthesizer.isSpeaking, self.player?.isPlaying != true,
+              self.request == nil || !self.engine.isRunning else { continue }
+        print("Voice: listening had stopped; restarting")
+        self.resume()
+      }
+    }
+  }
+
+  /// (Re)claims the mic: audio session, a fresh recognition request, and the engine if iOS stopped it.
+  private func resume() {
+    endUtterance()  // a request left on a stopped engine would never end on its own
     do {
       // HFP routes the mic and speakers of the glasses when they are the connected Bluetooth headset.
       try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth])
       try AVAudioSession.sharedInstance().setActive(true)
-      listening = true
       listen()
-      engine.prepare()
-      try engine.start()
+      if !engine.isRunning {
+        engine.prepare()
+        try engine.start()
+      }
     } catch {
       stop()
       self.error = "Audio would not start: \(error.localizedDescription)"
@@ -88,6 +109,8 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAu
 
   func stop() {
     listening = false
+    watchdog?.cancel()
+    watchdog = nil
     endUtterance()
     engine.stop()
     synthesizer.stopSpeaking(at: .immediate)
@@ -199,6 +222,10 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAu
   }
 
   nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    Task { @MainActor in self.listen() }
+  }
+
+  nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
     Task { @MainActor in self.listen() }
   }
 

@@ -141,7 +141,10 @@ final class GlassesController: ObservableObject {
   private func speak(_ texts: [String]) {
     let audio = AVAudioSession.sharedInstance()
     // .playback, not .playAndRecord: recording forces the low-quality hands-free Bluetooth profile.
-    try? audio.setCategory(.playback, mode: .spokenAudio)
+    // But while the tutor listens (Voice set .playAndRecord), switching to .playback would cut its mic off.
+    if audio.category != .playAndRecord {
+      try? audio.setCategory(.playback, mode: .spokenAudio)
+    }
     try? audio.setActive(true)
     speech.stopSpeaking(at: .immediate)
     // The synthesizer queues utterances and plays them back to back.
