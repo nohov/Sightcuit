@@ -14,6 +14,8 @@ from typing import Any, Callable, Iterable
 from recognition.live_runner import MIN_TRACK_FRAMES, box_iou, continues, serve_relay
 from recognition.yolo_runner import UltralyticsPredictor
 
+ROOT = Path(__file__).resolve().parent.parent
+
 SHOW_AFTER = 2  # frames a box must persist before it is shown, so one-frame false positives stay hidden
 HOLD = 3  # frames a lost box stays on screen (~0.4 s at 7 fps), so a missed frame does not blink it out
 
@@ -72,8 +74,8 @@ def yolo_detect(predictor: Any, confidence: float, iou: float, device: str
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--weights", type=Path, required=True)
-    parser.add_argument("--config", type=Path, required=True,
+    parser.add_argument("--weights", type=Path, default=ROOT / "training/weights/circuit_v3_best.pt")
+    parser.add_argument("--config", type=Path, default=ROOT / "recognition/circuit_v3_model.json",
                         help="model JSON; only weights_filename, expected_builtin_classes and thresholds are used")
     parser.add_argument("--listen", metavar="HOST:PORT", default="0.0.0.0:8765")
     parser.add_argument("--device", default="cpu")

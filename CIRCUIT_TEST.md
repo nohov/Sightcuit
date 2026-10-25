@@ -1,4 +1,6 @@
-# Circuit v1 — Live Test (MacBook)
+# Circuit model — Live Test (MacBook)
+
+Default model: **v3** (`training/weights/circuit_v3_best.pt`, human-labelled resistor, red_led, switch).
 
 ## Setup (once)
 
@@ -10,34 +12,40 @@ python3 -m venv .venv
 .venv/bin/pip install opencv-python-headless  # or opencv-python for display
 ```
 
-Add your Gemini key to `.env` in the repo root:
-```
-GEMINI_API_KEY=your-key-here
-```
-
 ## Run live
 
-```sh
-set -a; . ./.env; set +a
+`recognition.live_runner` only accepts the five device classes, so circuit models run through the
+detector-only relay: raw YOLO boxes, no Gemini, nothing uploaded.
 
-.venv/bin/python -m recognition.live_runner \
-  evaluation/live_predictions.jsonl \
-  --weights training/weights/circuit_v1_best.pt \
-  --config recognition/circuit_v1_model.json \
-  --allow-upload --camera 0 --device mps
+Glasses (phone app relay host `<laptop-ip>:8766`):
+```sh
+set -a; . ./.env; set +a   # SCAVSCRAP_RELAY_TOKEN, so the phone keeps its token
+.venv/bin/python -m recognition.yolo_relay --device mps --listen 0.0.0.0:8766
 ```
 
-Use `--device cpu` if MPS causes issues.
+Webcam:
+```sh
+.venv/bin/yolo predict model=training/weights/circuit_v3_best.pt source=0 show=True conf=0.25 iou=0.5 device=mps
+```
+
+Use `--device cpu` / `device=cpu` if MPS causes issues. For v1, add
+`--weights training/weights/circuit_v1_best.pt --config recognition/circuit_v1_model.json`.
 
 ## What to look for
 
-| Color | Means |
-|---|---|
-| Yellow box | Detector saw it, Gemini labelling... |
-| Green box | Confirmed + named |
-| No box | Model missed it |
+Gray boxes with the raw class name. A box shows after 2 frames in a row and stays ~0.4 s after a miss.
+No box means the model missed it.
 
-## Classes this model knows
+## v3 per-class mAP50 (overall 0.798)
+
+| Class | mAP50 |
+|---|---|
+| red_led | 0.805 (human labels) |
+| resistor | 0.804 (human labels) |
+| switch | 0.739 (human labels) |
+| wire | 0.698 (auto labels; v4 will have human labels) |
+
+## v1 per-class mAP50 (auto labels, so likely optimistic)
 
 | Class | mAP50 |
 |---|---|
