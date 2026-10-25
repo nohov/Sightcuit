@@ -21,6 +21,26 @@ const SAVE_DELAY_MS = 800;
 export const partKey = (name) =>
   (name.toLowerCase().match(/[a-z0-9]+/g) || []).map((word) => word.replace(/s$/, "")).join(" ");
 
+// Add or bump a sighting for each newly-named part; returns a new parts object when anything changed,
+// else the same reference. Pure, so the "add to inventory" flow is unit-testable without React.
+// `first` (the session's first message) skips parts already stored: a reconnect is not a new sighting.
+export function addSightings(parts, joined, { now, first = false, thumb = null } = {}) {
+  if (!joined.length) return parts;
+  const next = { ...parts };
+  for (const name of joined) {
+    const old = next[partKey(name)];
+    if (first && old) continue;
+    next[partKey(name)] = {
+      name: old?.name ?? name,
+      firstSeen: old?.firstSeen ?? now,
+      lastSeen: now,
+      sightings: (old?.sightings ?? 0) + 1,
+      thumb: old?.thumb || thumb,
+    };
+  }
+  return next;
+}
+
 function load() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -75,20 +95,7 @@ export function useInventory() {
     const project = lesson.project && lesson.steps?.length ? lesson.project : null;
     setData((prev) => {
       let { parts, projects } = prev;
-      if (joined.length) {
-        parts = { ...parts };
-        for (const name of joined) {
-          const old = parts[partKey(name)];
-          if (first && old) continue; // a reload or reconnect mid-session is not a new sighting
-          parts[partKey(name)] = {
-            name: old?.name ?? name,
-            firstSeen: old?.firstSeen ?? now,
-            lastSeen: now,
-            sightings: (old?.sightings ?? 0) + 1,
-            thumb: old?.thumb || grab(img, PART_THUMB_SIDE),
-          };
-        }
-      }
+      if (joined.length) parts = addSightings(parts, joined, { now, first, thumb: grab(img, PART_THUMB_SIDE) });
       if (project) {
         const old = projects[project];
         const next = {

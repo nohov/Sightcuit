@@ -153,11 +153,34 @@ function ClearButton({ empty, onClear }) {
 export default function Inventory({ inventory }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("parts");
+  const [notice, setNotice] = useState(null);
+  const knownParts = useRef(new Set(Object.keys(inventory.parts))); // seeded so parts already held don't re-announce
   const closeRef = useRef(null);
   const tabRef = useRef(null);
   const projects = Object.values(inventory.projects).sort((a, b) => b.started - a.started);
   const partCount = Object.keys(inventory.parts).length;
   const doneCount = projects.filter((p) => p.completedAt).length;
+
+  // DEV-only: ?previewNotification force-shows the toast with a sample part, for styling without a relay.
+  useEffect(() => {
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("previewNotification")) {
+      setNotice({ text: "USB-C to USB-A cable", preview: true });
+    }
+  }, []);
+
+  // Toast whenever the tutor names a part that wasn't in the inventory before.
+  useEffect(() => {
+    const entries = Object.entries(inventory.parts);
+    const added = entries.filter(([key]) => !knownParts.current.has(key));
+    knownParts.current = new Set(entries.map(([key]) => key));
+    if (added.length) setNotice({ text: added.length === 1 ? added[0][1].name : `${added.length} new parts` });
+  }, [inventory.parts]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const id = setTimeout(() => setNotice(null), notice.preview ? 12000 : 4000);
+    return () => clearTimeout(id);
+  }, [notice]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -174,6 +197,13 @@ export default function Inventory({ inventory }) {
 
   return (
     <>
+      <div className={`inv-toast ${notice ? "show" : ""}`} role="status" aria-live="polite" aria-atomic="true">
+        <svg className="inv-toast-check" viewBox="0 0 40 40" aria-hidden="true"><path d="M5 21 15 31 35 8" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <span className="inv-toast-copy">
+          <strong>Added to inventory</strong>
+          <span>{notice?.text}</span>
+        </span>
+      </div>
       <button
         ref={tabRef}
         type="button"

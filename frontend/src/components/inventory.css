@@ -1,5 +1,34 @@
 /* ---------- inventory drawer ---------- */
 
+/* "Added to inventory" toast; slides in bottom-right when the tutor names a new part. */
+.inv-toast {
+  position: fixed;
+  bottom: clamp(100px, 15vh, 160px);
+  right: max(86px, 5vw);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 112px));
+  min-height: 78px;
+  padding: 12px 18px;
+  border: 2px solid var(--accent);
+  border-radius: 9px;
+  background: linear-gradient(135deg, #382616, #1a120b 68%);
+  color: var(--text);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7), inset 0 0 0 1px #62451f;
+  opacity: 0;
+  transform: translateY(18px) scale(.97);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+.inv-toast.show { opacity: 1; transform: none; }
+.inv-toast-check { flex: none; width: 46px; height: 46px; color: #efd17a; filter: drop-shadow(0 2px 3px #120b06); }
+.inv-toast-copy { display: grid; gap: 3px; min-width: 0; }
+.inv-toast-copy strong { color: #efd17a; font: bold 13px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.inv-toast-copy > span { font: 17px var(--body); overflow-wrap: anywhere; }
+
 /* Brass tab on the bottom edge of the frame, clear of the centre and corner ornaments */
 .inv-tab {
   position: fixed;
@@ -298,12 +327,13 @@
 .inv-tab:focus-visible, .inv-tabs button:focus-visible, .inv-remove:focus-visible, .inv-reset:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 @media (max-width: 720px) {
+  .inv-toast { right: 54px; bottom: 64px; max-width: calc(100vw - 108px); }
   .inv-tab { right: 50%; transform: translateX(50%); }
   .inv-tab.hidden { transform: translate(50%, 100%); }
   .inv-drawer { padding: 14px 14px 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .inv-drawer, .inv-drawer.open, .inv-backdrop, .inv-tab { transition: none; }
+  .inv-drawer, .inv-drawer.open, .inv-backdrop, .inv-tab, .inv-toast { transition: none; }
   .inv-complete { animation: none; }
 }
