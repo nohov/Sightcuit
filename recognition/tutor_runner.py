@@ -198,7 +198,35 @@ def parse_plan(raw: Any) -> dict[str, Any]:
         raise ValueError("steps must be a list of {say, check} strings")
     if not raw["uncertain"] and not (raw["parts"] and raw["steps"]):
         raise ValueError("a certain plan needs parts and steps")
+    unknown = unknown_sketch_calls(raw["code"])
+    if unknown:
+        raise SketchError(f"code calls unknown functions: {', '.join(unknown)}")
     return raw
+
+
+class SketchError(ValueError):
+    """A plan's Arduino code calls a function that does not exist, so it would not compile."""
+
+
+# Arduino core functions, C casts and keywords a plan's sketch may call. A model once wrote pinId(13, OUTPUT) for
+# pinMode, which the dashboard handed to the user. shortcut: name check only, not a compile; arduino-cli would
+# also catch wrong arguments and syntax, add it if it gets installed. Library calls must go through an object.
+SKETCH_CALLS = frozenset("""
+pinMode digitalWrite digitalRead analogRead analogWrite analogReference delay delayMicroseconds millis micros
+tone noTone shiftIn shiftOut pulseIn pulseInLong map constrain min max abs sq sqrt pow sin cos tan random randomSeed
+bit bitRead bitWrite bitSet bitClear highByte lowByte attachInterrupt detachInterrupt digitalPinToInterrupt
+interrupts noInterrupts isAlpha isDigit isSpace isUpperCase isLowerCase String F
+int long float double byte char word unsigned boolean bool
+if for while switch return sizeof
+""".split())
+
+
+def unknown_sketch_calls(code: str) -> list[str]:
+    """Names called in `code` that are neither Arduino core functions nor defined by the sketch itself."""
+    code = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', " ", code, flags=re.S)
+    defined = set(re.findall(r"\b\w+[\s*&]+(\w+)\s*\([^;{)]*\)\s*\{", code))
+    called = [m.group(2) for m in re.finditer(r"(\.|->|::)?\s*\b([A-Za-z_]\w*)\s*\(", code) if not m.group(1)]
+    return sorted(set(called) - SKETCH_CALLS - defined)
 
 
 def load_project(path: Path) -> dict[str, Any]:
@@ -430,6 +458,8 @@ class Tutor:
             say, final = judge(reply, attempt)
             if final or last:
                 return say, attempts
+        if any(attempt.get("error", "").startswith("SketchError") for attempt in attempts):
+            return "I couldn't write working Arduino code for that. Ask me again.", attempts
         return "I can't reach the model right now. Try again in a moment.", attempts
 
     def judge(self, reply: dict[str, Any], checking: bool, attempt: dict[str, Any]) -> tuple[str, bool]:

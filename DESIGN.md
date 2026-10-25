@@ -1,4 +1,4 @@
-# ScavScrap — guided circuit building, v0.12
+# ScavScrap — guided circuit building, v0.13
 
 ## Purpose and audience
 
@@ -323,6 +323,34 @@ steps only on "yes"; "no" keeps the current build and step.
 Generated steps are unverified model output, not checked circuits.
 Without `--project` the tutor starts with no build chosen; the LED project
 loads only when passed.
+
+### Demo flow
+
+A beginner sits down with the parts on the table and talks to the tutor.
+
+| Demo step | What happens |
+|---|---|
+| 1. The user says "tutor, what is this?" for each part | The phone hears the wake word and sends the question and a camera frame to the laptop. The model names the part. |
+| 2. The part is added to the inventory | The tutor remembers each identified part; the dashboard's inventory drawer shows it. |
+| 3. The user states a goal: "tutor, let's make the blinking red light" | The model writes a build plan: parts list, steps, and the Arduino sketch. The dashboard shows the sketch, and one step tells the user to paste it into the Arduino IDE and click Upload. |
+
+Step 3 is the payoff and the riskiest moment: a beginner cannot fix code that
+fails to compile. On 2026-10-25 the plan model wrote `pinId(13, OUTPUT)` for
+`pinMode(13, OUTPUT)`; `pinId` does not exist, so the upload would have failed.
+
+Before a plan is shown, the tutor checks that every function its sketch calls
+is an Arduino core function, a function the sketch defines, or a method call on
+an object (`Serial.begin`, `servo.attach`); comments and strings are ignored
+(`unknown_sketch_calls` in `recognition/tutor_runner.py`).
+- Code that passes changes nothing.
+- An unknown function rejects the plan like any invalid answer, so the stronger
+  tier is asked; this costs a few seconds and one more model call.
+- If every tier fails the check, the tutor says "I couldn't write working
+  Arduino code for that. Ask me again." instead of showing broken code.
+
+The check covers function names only. Wrong pins, wrong arguments, and syntax
+errors still need a compile (`arduino-cli`, not installed) or a real upload in
+the run-through before the demo.
 
 A trained YOLO for circuit parts is gated on owner approval to train and on a
 labelled dataset. No tutor accuracy is claimed until an owner-collected resistor

@@ -251,6 +251,26 @@ class SessionTests(unittest.TestCase):
         t, _ = tutor([plan(uncertain=True, steps=())], [plan(uncertain=True, steps=())])
         self.assertIn("can't plan that", t.handle("how do I make a taser", JPEG)[0])
 
+    def test_plan_with_made_up_arduino_function_escalates(self):
+        broken = "void setup() {pinId(13, OUTPUT);} void loop() {digitalWrite(13, HIGH); delay(1000);}"
+        fixed = broken.replace("pinId", "pinMode")
+        t, fakes = tutor([plan(code=broken)], [plan(code=fixed)])
+        t.handle("let's build a night light", JPEG)
+        self.assertEqual(t.pending["code"], fixed)
+        self.assertEqual(len(fakes["openai"].calls), 1)
+        t, _ = tutor([plan(code=broken)], [plan(code=broken)])
+        self.assertIn("couldn't write working Arduino code", t.handle("let's build a night light", JPEG)[0])
+
+    def test_sketch_check_allows_own_functions_methods_and_text(self):
+        code = """#include <Servo.h>
+Servo arm;
+// pinId(13) in a comment is fine
+void blink(int pin) { digitalWrite(pin, HIGH); delay(200); }
+void setup() { Serial.begin(9600); arm.attach(9); pinMode(13, OUTPUT); }
+void loop() { blink(13); Serial.println("call nothing(1)"); if (millis() > 10) { arm.write(map(1, 0, 1, 0, 180)); } }"""
+        self.assertEqual(runner.unknown_sketch_calls(code), [])
+        self.assertEqual(runner.unknown_sketch_calls("void setup() { pinId(13, OUTPUT); ledOn(); }"), ["ledOn", "pinId"])
+
     def test_build_words_do_not_trigger_step_commands(self):
         t, _ = tutor([plan()])
         t.handle("how can I build a back-up alarm", JPEG)
