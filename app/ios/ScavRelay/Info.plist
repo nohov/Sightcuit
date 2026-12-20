@@ -60,6 +60,17 @@
 		<!-- The laptop relay is plain HTTP on the LAN (see recognition/live_runner.py make_relay_server). -->
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<!-- Tailscale: ATS can't exempt IPs, so reach the laptop by its MagicDNS name; traffic is WireGuard-encrypted. -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ts.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
