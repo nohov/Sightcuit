@@ -16,6 +16,7 @@ import platform
 import re
 import secrets
 import string
+import subprocess
 import sys
 import threading
 import time
@@ -494,7 +495,8 @@ def wake_question(transcript: str) -> str:
 def make_tutor_server(address: tuple[str, int], token: str, tutor: Tutor, state: dict[str, Any],
                       write: Callable[[dict[str, Any]], None], record_base: dict[str, Any],
                       speak: Callable[[str], bytes] | None = None,
-                      transcribe: Callable[[bytes], str] | None = None) -> ThreadingHTTPServer:
+                      transcribe: Callable[[bytes], str] | None = None,
+                      play: Callable[[str], None] | None = None) -> ThreadingHTTPServer:
     """POST /frame with a JPEG keeps the newest frame; POST /ask {"text"} or a WAV answers one spoken request.
 
     With speak, the reply carries the spoken WAV; without it, or if speaking fails, the phone uses its own voice.
@@ -613,6 +615,8 @@ def make_tutor_server(address: tuple[str, int], token: str, tutor: Tutor, state:
                         audio = base64.b64encode(speak(say)).decode()
                     except Exception:
                         logging.exception("Speech failed; the phone speaks instead")
+                if play is not None:
+                    play(say)
                 self.reply(200, {"say": say, "step_index": tutor.step, "step_count": len(tutor.project["steps"]),
                                  "project": tutor.project.get("title"), "model": answered[-1] if answered else None,
                                  "audio_wav_base64": audio})
@@ -637,6 +641,8 @@ def main() -> None:
     parser.add_argument("--tts-model", default=DEFAULT_TTS_MODEL, help="ElevenLabs text-to-speech model")
     parser.add_argument("--stt-model", default=DEFAULT_STT_MODEL, help="ElevenLabs speech-to-text model")
     parser.add_argument("--log", type=Path)
+    parser.add_argument("--play", action="store_true",
+                        help="also print each reply and play it on the laptop speakers, e.g. for a screen recording")
     args = parser.parse_args()
     if not args.allow_upload:
         parser.error("--allow-upload is required: the newest frame is sent to a cloud model for each question")
@@ -671,6 +677,14 @@ def main() -> None:
     else:
         record_base["tts"] = record_base["stt"] = None
         print("Voice: Apple on-device (set ELEVENLABS_API_KEY for ElevenLabs)", file=sys.stderr)
+    play = None
+    if args.play:
+        def play(text: str) -> None:
+            print(f"tutor says: {text}", flush=True)
+            # cached_speak has just written this reply's ElevenLabs WAV here; without it use the Mac's own voice.
+            wav = voice_dir / f"{hashlib.sha256(text.encode('utf-8')).hexdigest()}.wav" if speak else None
+            # shortcut: macOS-only afplay/say, fire and forget, so back-to-back replies can overlap.
+            subprocess.Popen(["afplay", str(wav)] if wav and wav.exists() else ["say", text])
     if args.camera is not None:
         def read_camera() -> None:
             for frame in camera_frames(args.camera):
@@ -686,7 +700,8 @@ def main() -> None:
             destination.flush()
 
         host, _, port = args.listen.rpartition(":")
-        server = make_tutor_server((host, int(port)), token, tutor, state, write, record_base, speak, transcribe)
+        server = make_tutor_server((host, int(port)), token, tutor, state, write, record_base, speak, transcribe,
+                                   play)
         # Token goes to the terminal only, never the log file.
         print(f"tutor listening on {host}:{server.server_address[1]}; token {token}", flush=True)
         print(f"dashboard: open http://localhost:5173/?relay=http://localhost:{server.server_address[1]}"
